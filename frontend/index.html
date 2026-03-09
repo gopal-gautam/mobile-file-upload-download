@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>File Upload</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="FileUpload" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f4f4f5;
+      color: #18181b;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #2563eb;
+      color: #fff;
+      padding: 1rem 1.25rem;
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 1.25rem;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+
+    h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #3f3f46;
+    }
+
+    /* Upload / drop zone */
+    #drop-zone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    #drop-zone.over { border-color: #2563eb; background: #eff6ff; }
+    #drop-zone p { color: #64748b; font-size: .9rem; }
+    #drop-zone p span { color: #2563eb; font-weight: 600; }
+
+    /* Clipboard paste zone */
+    #paste-zone {
+      margin-top: .75rem;
+      border: 2px dashed #e2e8f0;
+      border-radius: 10px;
+      padding: 1rem;
+      text-align: center;
+      cursor: pointer;
+      outline: none;
+      transition: border-color .2s, background .2s;
+      color: #94a3b8;
+      font-size: .85rem;
+      user-select: none;
+    }
+    #paste-zone:focus,
+    #paste-zone.focused { border-color: #7c3aed; background: #f5f3ff; color: #7c3aed; }
+    #paste-zone.pasted  { border-color: #16a34a; background: #dcfce7; color: #16a34a; }
+
+    .btn-row {
+      display: flex;
+      gap: .75rem;
+      margin-top: .75rem;
+      flex-wrap: wrap;
+    }
+
+    button {
+      flex: 1;
+      padding: .65rem 1rem;
+      border: none;
+      border-radius: 8px;
+      font-size: .9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary   { background: #2563eb; color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: #334155; }
+    .btn-camera    { background: #0f172a; color: #fff; }
+
+    /* File queue */
+    #file-list { margin-top: .75rem; display: flex; flex-direction: column; gap: .5rem; }
+    .file-item {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      font-size: .85rem;
+      background: #f8fafc;
+      border-radius: 6px;
+      padding: .4rem .6rem;
+    }
+    .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-size { color: #94a3b8; white-space: nowrap; }
+    .remove-btn {
+      flex: none;
+      background: none;
+      color: #94a3b8;
+      font-size: 1rem;
+      padding: 0 .3rem;
+      line-height: 1;
+    }
+    .remove-btn:hover { color: #ef4444; }
+
+    /* Progress */
+    #progress-wrap { margin-top: .75rem; display: none; }
+    progress { width: 100%; height: 10px; border-radius: 5px; overflow: hidden; }
+    #progress-label { font-size: .8rem; color: #64748b; margin-top: .25rem; }
+
+    /* Status */
+    #status {
+      font-size: .85rem;
+      margin-top: .5rem;
+      padding: .5rem .75rem;
+      border-radius: 6px;
+      display: none;
+    }
+    #status.ok  { background: #dcfce7; color: #16a34a; }
+    #status.err { background: #fee2e2; color: #dc2626; }
+
+    /* File browser */
+    .breadcrumb {
+      font-size: .85rem;
+      color: #64748b;
+      margin-bottom: .75rem;
+      word-break: break-all;
+    }
+    .breadcrumb a { color: #2563eb; text-decoration: none; cursor: pointer; }
+    .breadcrumb a:hover { text-decoration: underline; }
+
+    #browser-list { display: flex; flex-direction: column; gap: .35rem; }
+
+    .entry {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      padding: .55rem .6rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .entry:hover { background: #f1f5f9; }
+    .entry-icon { font-size: 1.2rem; }
+    .entry-name { flex: 1; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .entry-size { font-size: .78rem; color: #94a3b8; white-space: nowrap; }
+    .dl-btn {
+      flex: none;
+      background: #2563eb;
+      color: #fff;
+      font-size: .75rem;
+      padding: .3rem .6rem;
+      border-radius: 6px;
+    }
+    .dl-btn:hover { opacity: .85; }
+
+    #browser-empty { color: #94a3b8; font-size: .9rem; text-align: center; padding: 1.5rem 0; }
+    #browser-error { color: #dc2626; font-size: .85rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+  <header>Mobile File Upload</header>
+  <main>
+
+    <!-- Upload card -->
+    <section class="card">
+      <h2>Upload Files</h2>
+      <div id="drop-zone">
+        <p>Drop files here or <span>tap to choose</span></p>
+        <p style="font-size:.78rem;margin-top:.4rem;color:#94a3b8">Photos, documents, any file type</p>
+      </div>
+
+      <!-- Clipboard paste zone -->
+      <div id="paste-zone" tabindex="0" role="button"
+           aria-label="Tap here then paste a copied image">
+        📋 Tap here, then paste a copied image (Ctrl+V / long-press → Paste)
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary" id="pick-files-btn">Choose Files</button>
+        <button class="btn-camera"    id="camera-btn">Camera</button>
+        <button class="btn-primary"   id="upload-btn" disabled>Upload</button>
+      </div>
+      <div id="file-list"></div>
+      <div id="progress-wrap">
+        <progress id="progress-bar" value="0" max="100"></progress>
+        <div id="progress-label">Uploading…</div>
+      </div>
+      <div id="status"></div>
+
+      <!-- hidden inputs -->
+      <input type="file" id="file-input"    multiple hidden />
+      <input type="file" id="camera-input"  accept="image/*" capture="environment" multiple hidden />
+    </section>
+
+    <!-- File browser card -->
+    <section class="card">
+      <h2>Browse Files</h2>
+      <div class="breadcrumb" id="breadcrumb"></div>
+      <div id="browser-list"></div>
+      <div id="browser-empty" hidden>No files or folders here.</div>
+      <div id="browser-error" hidden></div>
+    </section>
+
+  </main>
+
+  <script>
+    // ── state ─────────────────────────────────────────────────────────────────
+    let selectedFiles = [];
+    let currentPath   = "";
+
+    // ── element refs ──────────────────────────────────────────────────────────
+    const dropZone     = document.getElementById("drop-zone");
+    const pasteZone    = document.getElementById("paste-zone");
+    const fileInput    = document.getElementById("file-input");
+    const cameraInput  = document.getElementById("camera-input");
+    const pickBtn      = document.getElementById("pick-files-btn");
+    const cameraBtn    = document.getElementById("camera-btn");
+    const uploadBtn    = document.getElementById("upload-btn");
+    const fileList     = document.getElementById("file-list");
+    const progressWrap = document.getElementById("progress-wrap");
+    const progressBar  = document.getElementById("progress-bar");
+    const progressLbl  = document.getElementById("progress-label");
+    const statusEl     = document.getElementById("status");
+    const browserList  = document.getElementById("browser-list");
+    const browserEmpty = document.getElementById("browser-empty");
+    const browserError = document.getElementById("browser-error");
+    const breadcrumb   = document.getElementById("breadcrumb");
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+    function fmtSize(bytes) {
+      if (bytes == null) return "";
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    function showStatus(msg, ok) {
+      statusEl.textContent = msg;
+      statusEl.className = ok ? "ok" : "err";
+      statusEl.style.display = "block";
+    }
+
+    function renderFileQueue() {
+      fileList.innerHTML = "";
+      selectedFiles.forEach((f, i) => {
+        const div = document.createElement("div");
+        div.className = "file-item";
+        div.innerHTML = `
+          <span class="file-name">${f.name}</span>
+          <span class="file-size">${fmtSize(f.size)}</span>
+          <button class="remove-btn" data-i="${i}" title="Remove">✕</button>`;
+        fileList.appendChild(div);
+      });
+      uploadBtn.disabled = selectedFiles.length === 0;
+    }
+
+    function addFiles(files) {
+      const existing = new Set(selectedFiles.map(f => f.name + f.size));
+      for (const f of files) {
+        if (!existing.has(f.name + f.size)) selectedFiles.push(f);
+      }
+      renderFileQueue();
+      statusEl.style.display = "none";
+    }
+
+    // ── drag & drop ───────────────────────────────────────────────────────────
+    dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("over"); });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("over"));
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropZone.classList.remove("over");
+      addFiles([...e.dataTransfer.files]);
+    });
+    dropZone.addEventListener("click", () => fileInput.click());
+
+    // ── file picks ────────────────────────────────────────────────────────────
+    pickBtn.addEventListener("click",   () => fileInput.click());
+    cameraBtn.addEventListener("click", () => cameraInput.click());
+    fileInput.addEventListener("change",   () => { addFiles([...fileInput.files]);   fileInput.value   = ""; });
+    cameraInput.addEventListener("change", () => { addFiles([...cameraInput.files]); cameraInput.value = ""; });
+
+    // ── remove from queue ─────────────────────────────────────────────────────
+    fileList.addEventListener("click", e => {
+      const btn = e.target.closest("[data-i]");
+      if (!btn) return;
+      selectedFiles.splice(Number(btn.dataset.i), 1);
+      renderFileQueue();
+    });
+
+    // ── clipboard paste ───────────────────────────────────────────────────────
+    function handlePaste(e) {
+      const items = [...(e.clipboardData?.items || [])];
+      const imageItems = items.filter(it => it.kind === "file" && it.type.startsWith("image/"));
+      if (!imageItems.length) return;
+
+      e.preventDefault();
+      const files = imageItems.map(it => {
+        const blob = it.getAsFile();
+        const ext  = it.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+        return new File([blob], `clipboard_${Date.now()}.${ext}`, { type: it.type });
+      });
+      addFiles(files);
+
+      // brief "pasted!" feedback on the zone
+      pasteZone.classList.add("pasted");
+      pasteZone.textContent = `✅ ${files.length} image(s) pasted — ready to upload`;
+      setTimeout(() => {
+        pasteZone.classList.remove("pasted");
+        pasteZone.textContent = "📋 Tap here, then paste a copied image (Ctrl+V / long-press → Paste)";
+      }, 2500);
+    }
+
+    // Listen globally so Ctrl+V anywhere works, AND when paste zone is focused
+    document.addEventListener("paste", handlePaste);
+
+    pasteZone.addEventListener("focus", () => pasteZone.classList.add("focused"));
+    pasteZone.addEventListener("blur",  () => pasteZone.classList.remove("focused"));
+    // Tapping the zone focuses it (needed on mobile for paste to be directed here)
+    pasteZone.addEventListener("click", () => pasteZone.focus());
+
+    // ── upload ────────────────────────────────────────────────────────────────
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedFiles.length) return;
+
+      uploadBtn.disabled = true;
+      progressWrap.style.display = "block";
+      progressBar.value = 0;
+      progressLbl.textContent = "Uploading…";
+      statusEl.style.display = "none";
+
+      const fd = new FormData();
+      selectedFiles.forEach(f => fd.append("files", f));
+
+      try {
+        await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open("POST", "/api/upload");
+          xhr.upload.onprogress = e => {
+            if (e.lengthComputable) {
+              const pct = Math.round(e.loaded / e.total * 100);
+              progressBar.value = pct;
+              progressLbl.textContent = `Uploading… ${pct}%`;
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+            else reject(new Error(xhr.responseText || "Upload failed"));
+          };
+          xhr.onerror = () => reject(new Error("Network error"));
+          xhr.send(fd);
+        });
+
+        showStatus(`Uploaded ${selectedFiles.length} file(s) successfully.`, true);
+        selectedFiles = [];
+        renderFileQueue();
+        loadBrowser(currentPath);
+      } catch (err) {
+        showStatus("Upload failed: " + err.message, false);
+        uploadBtn.disabled = false;
+      } finally {
+        progressWrap.style.display = "none";
+      }
+    });
+
+    // ── file browser ──────────────────────────────────────────────────────────
+    function buildBreadcrumb(path) {
+      breadcrumb.innerHTML = "";
+      const root = document.createElement("a");
+      root.textContent = "Home";
+      root.addEventListener("click", () => loadBrowser(""));
+      breadcrumb.appendChild(root);
+
+      if (!path) return;
+
+      const parts = path.split("/").filter(Boolean);
+      parts.forEach((part, idx) => {
+        breadcrumb.appendChild(document.createTextNode(" / "));
+        const a = document.createElement("a");
+        a.textContent = part;
+        const targetPath = parts.slice(0, idx + 1).join("/");
+        a.addEventListener("click", () => loadBrowser(targetPath));
+        breadcrumb.appendChild(a);
+      });
+    }
+
+    async function loadBrowser(path) {
+      currentPath = path;
+      buildBreadcrumb(path);
+      browserList.innerHTML = "";
+      browserEmpty.hidden = true;
+      browserError.hidden = true;
+
+      try {
+        const res  = await fetch("/api/files?path=" + encodeURIComponent(path));
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        if (!data.items.length) { browserEmpty.hidden = false; return; }
+
+        data.items.forEach(item => {
+          const div = document.createElement("div");
+          div.className = "entry";
+
+          if (item.type === "folder") {
+            div.innerHTML = `
+              <span class="entry-icon">📁</span>
+              <span class="entry-name">${item.name}</span>`;
+            div.addEventListener("click", () => {
+              loadBrowser(path ? path + "/" + item.name : item.name);
+            });
+          } else {
+            const filePath = path ? path + "/" + item.name : item.name;
+            div.innerHTML = `
+              <span class="entry-icon">📄</span>
+              <span class="entry-name">${item.name}</span>
+              <span class="entry-size">${fmtSize(item.size)}</span>
+              <button class="dl-btn">Download</button>`;
+            div.querySelector(".dl-btn").addEventListener("click", e => {
+              e.stopPropagation();
+              window.location.href = "/api/download?path=" + encodeURIComponent(filePath);
+            });
+          }
+          browserList.appendChild(div);
+        });
+      } catch (err) {
+        browserError.textContent = "Failed to load: " + err.message;
+        browserError.hidden = false;
+      }
+    }
+
+    // ── PWA service worker ────────────────────────────────────────────────────
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+
+    // ── Pick up files shared via the OS share sheet ───────────────────────────
+    async function checkIncomingShare() {
+      if (!location.search.includes("shared=1")) return;
+
+      // Clean the URL immediately so a refresh doesn't re-trigger
+      history.replaceState({}, "", "/");
+
+      try {
+        const meta = await fetch("/share-meta").then(r => r.ok ? r.json() : null);
+        if (!meta || !meta.count) return;
+
+        const files = [];
+        for (let i = 0; i < meta.count; i++) {
+          const res  = await fetch(`/share-file-${i}`);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const name = decodeURIComponent(res.headers.get("X-File-Name") || `shared_${i}`);
+          files.push(new File([blob], name, { type: blob.type }));
+        }
+
+        if (files.length) {
+          addFiles(files);
+          // Scroll to upload section so the user sees the queued files
+          document.querySelector(".card").scrollIntoView({ behavior: "smooth" });
+          showStatus(`${files.length} shared file(s) added — tap Upload to send.`, true);
+        }
+      } catch {
+        // Silently ignore — share pickup is best-effort
+      }
+    }
+
+    // ── init ──────────────────────────────────────────────────────────────────
+    loadBrowser("");
+    checkIncomingShare();
+  </script>
+</body>
+</html>
